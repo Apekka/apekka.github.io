@@ -64,6 +64,8 @@ h2{font-family:Unbounded,sans-serif;font-size:20px;margin:0 0 6px;letter-spacing
 .arow .nm{flex:1;font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arow .av{font-family:Unbounded,sans-serif;font-weight:800;font-size:18px;max-width:55%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .arow .av.none{font-family:'DM Sans';font-weight:500;font-size:14px;color:var(--mute)}
+.arow .tm{font-size:12px;color:var(--mute);font-weight:600;white-space:nowrap}
+.fast{margin:-4px 0 12px;font-weight:700;color:var(--acc)}
 .arow .vd{font-size:22px;width:30px;text-align:center}
 .arow.ok{background:#12352a;border-color:#1f6b4f}
 .arow.ko{background:#3a1420;border-color:#7a2238;animation:shake .5s}
@@ -161,11 +163,21 @@ function same(a,b){
 function roster(){const ids=new Set(Object.keys(G.players));if(G.mode==='sync'&&G.myName)ids.add(G.me);return [...ids]}
 function nameOf(pid){return (G.players[pid]&&G.players[pid].name)||(pid===G.me?G.myName:'')||'Joueur ?'}
 function deaths(pid){let n=0;for(const k in G.rounds){const r=G.rounds[k];if(r&&r.ok&&r.ok[pid]===false)n++}return n}
-function voteOf(pid,qid){
+function voteInfo(pid,qid){
   let best=null;
   for(const v of [G.votes[pid],G.mine[pid]])if(v&&v.qid===qid&&(!best||(+v.t||0)>=(+best.t||0)))best=v;
-  return best?String(best.a):null;
+  return best;
 }
+function voteOf(pid,qid){const v=voteInfo(pid,qid);return v?String(v.a):null}
+// Temps de réponse en secondes (moment où la réponse finale a été tapée, depuis le lancement)
+function currentTimes(){
+  const s=G.state,out=Object.assign({},s.times||{});
+  new Set([...roster(),...Object.keys(G.votes),...Object.keys(G.mine)]).forEach(pid=>{const v=voteInfo(pid,s.qid);if(v&&+v.t&&s.startAt)out[pid]=Math.max(0,Math.round((v.t-s.startAt)/100)/10)});
+  return out;
+}
+const fmtT=t=>t==null?'':String(t.toFixed(1)).replace('.',',')+' s';
+function fastest(r){let best=null;for(const pid in (r.ok||{}))if(r.ok[pid]===true&&r.times&&r.times[pid]!=null&&(best==null||r.times[pid]<r.times[best]))best=pid;return best}
+function speedWins(pid){let n=0;for(const k in G.rounds)if(fastest(G.rounds[k])===pid)n++;return n}
 function currentAnswers(){
   const s=G.state,out=Object.assign({},s.answers||{});
   new Set([...roster(),...Object.keys(G.votes),...Object.keys(G.mine)]).forEach(pid=>{const v=voteOf(pid,s.qid);if(v!=null)out[pid]=v});
@@ -190,9 +202,9 @@ const Store={
 };
 
 /* ---------- actions ---------- */
-function castVote(pid,a,grace,silent){
+function castVote(pid,a,grace,silent,at){
   const s=G.state;if(!pid||s.phase!=='open'||now()>=s.endAt+(grace?600:0))return;
-  const v={qid:s.qid,a:String(a).trim().slice(0,60),t:now()};if(!v.a)return;
+  const v={qid:s.qid,a:String(a).trim().slice(0,60),t:at||now()};if(!v.a)return;
   G.mine=Object.assign({},G.mine,{[pid]:v});
   Store.setVote(pid,v);
   if(silent)return;
@@ -205,7 +217,7 @@ function saveDraft(grace){
   clearTimeout(draftT);
   const s=G.state,pid=G.mode==='local'?G.localActive:G.me,v=String(G.inputs.libreIn||'').trim().slice(0,60);
   if(!pid||!v||s.phase!=='open'||voteOf(pid,s.qid)===v)return;
-  castVote(pid,v,grace,true);
+  castVote(pid,v,grace,true,G.typedAt);
 }
 function launch(){
   const d=G.draft,t=now(),qid='q'+Date.now().toString(36)+rid().slice(0,3);
@@ -214,11 +226,11 @@ function launch(){
   Store.setState({phase:'open',qid,n:Object.keys(G.rounds).length+1,level:d.level,startAt:t,endAt:t+d.dur*1000,answers:{},correct:null});
   const i=LEVELS.indexOf(d.level);if(i>=0&&i<LEVELS.length-1)d.level=LEVELS[i+1];LS.set('draft',d);render();
 }
-function lock(){const s=G.state;if(s.phase==='open')Store.setState(Object.assign({},s,{phase:'locked',endAt:Math.min(s.endAt,now()),answers:currentAnswers()}))}
+function lock(){const s=G.state;if(s.phase==='open')Store.setState(Object.assign({},s,{phase:'locked',endAt:Math.min(s.endAt,now()),answers:currentAnswers(),times:currentTimes()}))}
 function reveal(){
   const s=G.state;if(!s.qid)return;
   let correct=String(G.inputs.correctIn||'').trim().slice(0,60);
-  const answers=currentAnswers(),ok={};
+  const answers=currentAnswers(),times=currentTimes(),ok={};
   new Set([...roster(),...Object.keys(answers)]).forEach(pid=>{ok[pid]=isOk(pid,answers[pid],correct)});
   if(!correct){
     const cnt={};for(const pid in ok)if(ok[pid]&&answers[pid]!=null)cnt[answers[pid]]=(cnt[answers[pid]]||0)+1;
@@ -226,8 +238,8 @@ function reveal(){
     if(!correct&&!Object.values(ok).some(Boolean)){toast('Tape la réponse ou coche un joueur');return}
     correct=correct||'✔';
   }
-  Store.setRound(s.qid,{qid:s.qid,n:s.n||1,level:s.level==null?null:s.level,correct,answers,ok,at:Date.now()});
-  Store.setState(Object.assign({},s,{phase:'revealed',correct,answers}));
+  Store.setRound(s.qid,{qid:s.qid,n:s.n||1,level:s.level==null?null:s.level,correct,answers,times,ok,at:Date.now()});
+  Store.setState(Object.assign({},s,{phase:'revealed',correct,answers,times}));
 }
 const ACT={
   join(){const n=(G.inputs.nameIn||'').trim().slice(0,24);if(!n)return;G.myName=n;LS.set('name',n);Store.setPlayer(G.me,{name:n})},
@@ -268,7 +280,7 @@ document.addEventListener('click',e=>{ac();const el=e.target.closest('[data-act]
 document.addEventListener('input',e=>{
   const id=e.target.id;if(!id)return;
   G.inputs[id]=e.target.value;
-  if(id==='libreIn'){clearTimeout(draftT);draftT=setTimeout(()=>saveDraft(),500)}
+  if(id==='libreIn'){G.typedAt=now();clearTimeout(draftT);draftT=setTimeout(()=>saveDraft(),500)}
   if(id==='correctIn')render();
 });
 document.addEventListener('focusout',e=>{if(e.target.id==='libreIn')saveDraft()});
@@ -325,7 +337,7 @@ function scoreboard(){
   return h+'</div>';
 }
 const badges=s=>`<div class="badges"><span class="badge">Question ${esc(s.n||'')}</span>${s.level!=null?`<span class="badge lvl">à ${esc(s.level)} %</span>`:''}</div>`;
-function answerRow(pid,a,extra){return `${extra||''}<span class="nm">${esc(nameOf(pid))}</span><span class="av${a==null?' none':''}">${a==null?'pas répondu':esc(a)}</span>`}
+function answerRow(pid,a,extra,t){return `${extra||''}<span class="nm">${esc(nameOf(pid))}</span>${a!=null&&t!=null?`<span class="tm">${fmtT(t)}</span>`:''}<span class="av${a==null?' none':''}">${a==null?'pas répondu':esc(a)}</span>`}
 function mainCard(){
   const s=G.state,vp=viewPhase();
   if(vp==='idle'){
@@ -333,23 +345,24 @@ function mainCard(){
     return `<div class="card center"><h2>En attente de la question</h2>${last?`<p class="hint">Dernière réponse : <b>${esc(last.correct)}</b></p>`:''}</div>`;
   }
   if(vp==='timeup'||vp==='locked'){
-    const ans=currentAnswers(),c=(G.inputs.correctIn||'').trim();
+    const ans=currentAnswers(),tms=currentTimes(),c=(G.inputs.correctIn||'').trim();
     let h=`<div class="card center">${badges(s)}<h2>⏱ Temps écoulé !</h2><div class="ans">`;
-    for(const pid of roster()){
+    for(const pid of roster().sort((x,y)=>(tms[x]==null?1e9:tms[x])-(tms[y]==null?1e9:tms[y]))){
       const a=ans[pid];
-      if(isHost()){const ok=isOk(pid,a,c);h+=`<button class="arow${ok?' ok':''}" data-act="mark" data-arg="${esc(pid)}">${answerRow(pid,a,`<span class="vd">${ok?'✅':'⬜'}</span>`)}</button>`}
-      else h+=`<div class="arow">${answerRow(pid,a)}</div>`;
+      if(isHost()){const ok=isOk(pid,a,c);h+=`<button class="arow${ok?' ok':''}" data-act="mark" data-arg="${esc(pid)}">${answerRow(pid,a,`<span class="vd">${ok?'✅':'⬜'}</span>`,tms[pid])}</button>`}
+      else h+=`<div class="arow">${answerRow(pid,a,'',tms[pid])}</div>`;
     }
     return h+'</div></div>';
   }
   if(vp==='revealed'){
     const r=G.rounds[s.qid]||{answers:s.answers||{},ok:{},correct:s.correct};
-    const rank=x=>r.ok[x]===false?0:r.ok[x]===true?1:2;
-    const ids=[...new Set([...roster(),...Object.keys(r.ok||{})])].sort((a,b)=>rank(a)-rank(b));
-    let h=`<div class="card center">${badges(s)}<p class="sub" style="margin:6px 0 0">Bonne réponse</p><div class="big-ans">${esc(r.correct||s.correct)}</div><div class="ans">`;
+    const tms=r.times||{},fp=fastest(r),tv=x=>tms[x]==null?1e9:tms[x];
+    const rank=x=>r.ok[x]===true?0:r.ok[x]===false?1:2;
+    const ids=[...new Set([...roster(),...Object.keys(r.ok||{})])].sort((a,b)=>rank(a)-rank(b)||tv(a)-tv(b));
+    let h=`<div class="card center">${badges(s)}<p class="sub" style="margin:6px 0 0">Bonne réponse</p><div class="big-ans">${esc(r.correct||s.correct)}</div>${fp?`<div class="fast">⚡ Plus rapide : ${esc(nameOf(fp))} · ${fmtT(tms[fp])}</div>`:''}<div class="ans">`;
     for(const pid of ids){
       const v=r.ok[pid],a=r.answers?r.answers[pid]:null,cls=v===false?'ko':v===true?'ok':'skip';
-      const inner=answerRow(pid,a,`<span class="vd">${v===false?'💀':v===true?'✅':'➖'}</span>`);
+      const inner=answerRow(pid,a,`<span class="vd">${pid===fp?'⚡':v===false?'💀':v===true?'✅':'➖'}</span>`,tms[pid]);
       h+=isHost()?`<button class="arow ${cls}" data-act="toggleOk" data-arg="${esc(pid)}">${inner}</button>`:`<div class="arow ${cls}">${inner}</div>`;
     }
     return h+'</div></div>';
@@ -360,7 +373,7 @@ function mainCard(){
     let h=`<div class="card center"><div style="font-size:54px;line-height:1">🏁</div><h2 style="margin-top:8px">Fin de l'émission</h2><p class="sub">${nq} question${nq>1?'s':''}</p><div class="ans">`;
     for(const pid of ids){
       const d=deaths(pid),win=d===min,rank=ids.findIndex(x=>deaths(x)===d)+1;
-      h+=`<div class="arow${win?' ok':''}" style="padding:16px"><span class="vd" style="font-family:Unbounded;font-weight:800;font-size:16px">${win?'👑':rank}</span><span class="nm" style="font-size:18px">${esc(nameOf(pid))}</span><span class="av" style="font-size:20px">${d} 💀</span></div>`;
+      h+=`<div class="arow${win?' ok':''}" style="padding:16px"><span class="vd" style="font-family:Unbounded;font-weight:800;font-size:16px">${win?'👑':rank}</span><span class="nm" style="font-size:18px">${esc(nameOf(pid))}</span>${speedWins(pid)?`<span class="tm" style="font-size:15px">⚡${speedWins(pid)}</span>`:''}<span class="av" style="font-size:20px">${d} 💀</span></div>`;
     }
     return h+'</div></div>';
   }
