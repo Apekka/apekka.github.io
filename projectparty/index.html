@@ -57,7 +57,7 @@ const query = new URLSearchParams(location.search);
 const PP = window.PP = {
 	touch: query.get('layout') ? query.get('layout') === 'phone' : matchMedia('(pointer: coarse)').matches,
 	server: query.get('server') || '',
-	_music: new Audio(), _name: '', _vol: 1, _fade: 0, _timer: 0,
+	_music: new Audio(), _name: '', _vol: 1, _fade: 0, _timer: 0, _duck: 1,
 
 	// One <audio> element, unlocked by the PLAY tap. Files are already quieter (-6 dB): iPhones ignore .volume.
 	music(name, fade) {
@@ -80,7 +80,9 @@ const PP = window.PP = {
 		}, 50);
 	},
 	musicVolume(v) { this._vol = v; this._apply(); },
-	_apply() { this._music.volume = Math.min(1, this._vol * this._fade); this._music.muted = this._vol <= 0.0001; },
+	// One game turns the music down (Rocket Game: 0.4) without touching the saved setting.
+	musicDuck(d) { this._duck = d; this._apply(); },
+	_apply() { this._music.volume = Math.min(1, this._vol * this._fade * this._duck); this._music.muted = this._vol <= 0.0001; },
 
 	ask(title, value, max, done) {
 		const box = $('ask'), t = $('ask-text');
@@ -111,7 +113,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => { if (e.target.id === 'canvas') e.preventDefault(); });
 
 (async function () {
-	const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":35454928,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+	const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":42209584,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 	const fail = (e) => {
 		console.error(e);
 		$('bar').hidden = $('play').hidden = true;
