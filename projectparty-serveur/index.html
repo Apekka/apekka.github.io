@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' https://www.gstatic.com/firebasejs/ https://apis.google.com; style-src 'self'; img-src 'self' data:; connect-src 'self' https://project-party-app-default-rtdb.europe-west1.firebasedatabase.app https://identitytoolkit.googleapis.com https://securetoken.googleapis.com https://www.googleapis.com; frame-src https://project-party-app.firebaseapp.com; base-uri 'none'; form-action 'none'">
+<title>Serveur Project Party</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<main>
+<header>
+	<h1>Serveur Project Party</h1>
+	<button id="logout" class="quiet" hidden>Se déconnecter</button>
+</header>
+
+<section id="gate">
+	<p id="gate-text">Chargement…</p>
+	<button id="login" class="main" hidden>Se connecter avec Google</button>
+	<p id="code-box" hidden>Ton code : <button id="code" class="id" title="Copier"></button></p>
+</section>
+
+<div id="board" hidden>
+	<section class="state" aria-live="polite">
+		<p id="status"><span class="dot"></span><span id="status-text"></span></p>
+		<p id="status-more" class="dim"></p>
+	</section>
+	<dl id="numbers"></dl>
+	<section class="orders">
+		<button data-do="start" class="main">Démarrer</button>
+		<button data-do="restart" class="main">Relancer le serveur</button>
+		<button data-do="stop" class="danger">Arrêter</button>
+		<button data-do="restart-all">Tout relancer</button>
+		<p id="order-text" class="dim"></p>
+	</section>
+	<section>
+		<h2>Salons</h2>
+		<div id="rooms"></div>
+	</section>
+	<section>
+		<h2>Activité</h2>
+		<div id="filters" role="group" aria-label="Filtrer">
+			<button data-filter="all" aria-pressed="true">Tout</button>
+			<button data-filter="people" aria-pressed="false">Connexions</button>
+			<button data-filter="games" aria-pressed="false">Jeux</button>
+			<button data-filter="errors" aria-pressed="false">Problèmes</button>
+		</div>
+		<div id="events"></div>
+	</section>
+	<section>
+		<details id="raw"><summary>Journal technique</summary><pre id="log" tabindex="0"></pre></details>
+	</section>
+</div>
+</main>
+
+<dialog id="ask">
+	<h2 id="ask-title"></h2>
+	<p id="ask-text"></p>
+	<div class="row"><button id="ask-no">Annuler</button><button id="ask-yes" class="danger"></button></div>
+</dialog>
+</body>
+</html>
