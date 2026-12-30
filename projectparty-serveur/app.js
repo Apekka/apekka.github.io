@@ -2,6 +2,7 @@
 // account read, and the rules (tools/ranking/make_rules.py, `panel`) only let Antoine's. Player names come from strangers:
 // everything goes through textContent, never innerHTML.
 import { GAMES, UNITS } from './games.js';
+import { CAST, ROW } from './chars.js';
 const DB = 'https://project-party-app-default-rtdb.europe-west1.firebasedatabase.app';
 const SDK = 'https://www.gstatic.com/firebasejs/12.14.0/';
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);   // tests only (tools/panel/test.js)
@@ -18,6 +19,18 @@ function make(tag, cls, ...inside) {
 	return e;
 }
 const name = (n) => make('bdi', '', n || 'PLAYER');
+/** The face of a character (id), nothing if unknown. */
+function face(id) {
+	const n = CAST.findIndex((c) => c[0] === id);
+	if (n < 0) return null;
+	const e = make('span', 'face');
+	e.setAttribute('role', 'img');
+	e.setAttribute('aria-label', e.title = CAST[n][1]);
+	e.style.backgroundPosition = `${n % ROW / (ROW - 1) * 100}% ${Math.floor(n / ROW) / (Math.ceil(CAST.length / ROW) - 1) * 100}%`;
+	return e;
+}
+/** Bots have the name of their character. */
+const faceOf = (p) => face(p.char || (p.human ? '' : (CAST.find((c) => c[1] === p.name) || [])[0]));
 const plural = (n, one, many) => `${n} ${n > 1 ? many : one}`;
 
 // --- Sign-in ----------------------------------------------------------------------------------------------------------
@@ -161,7 +174,7 @@ function room(r) {
 	const what = r.match ? `Manche ${(r.round || 0) + 1}${r.game ? ' · ' + r.game : ''} · ${r.alive ?? '?'} en jeu sur ${r.total ?? '?'}, bots compris` : 'En attente du prochain match';
 	const list = make('ul', 'players', ...(r.players || []).map((p) => {
 		const more = [{ out: 'éliminé', waits: 'attend le prochain match', in: 'en jeu', room: p.char ? 'prêt' : 'choisit son perso' }[p.state], p.char, `niv. ${p.level}`, p.web ? 'navigateur' : 'appli'];
-		return make('li', '', make('span', 'p', 'P' + p.slot), name(p.nick), idButton(p.uid), make('span', 'more dim', more.filter(Boolean).join(' · ')));
+		return make('li', '', make('span', 'p', 'P' + p.slot), make('span', 'who', face(p.char), name(p.nick)), idButton(p.uid), make('span', 'more dim', more.filter(Boolean).join(' · ')));
 	}));
 	return make('article', 'card', make('h3', '', `Salon ${r.id} · ${kind}`), make('p', 'dim', what), list);
 }
@@ -189,7 +202,7 @@ const GROUPS = { join: 'people', left: 'people', refused: 'people', match: 'game
 let filter = 'all';
 function ranking(list, all) {
 	return make('ol', '', ...(list || []).map((p) => {
-		const li = make('li', all && !p.stays ? 'out' : '', p.human ? name(p.name) : make('span', '', p.name, ' (bot)'), p.score ? ` ${p.score}` : '', all && !p.stays ? ' · éliminé' : '');
+		const li = make('li', all && !p.stays ? 'out' : '', faceOf(p), p.human ? name(p.name) : make('span', '', p.name, ' (bot)'), p.score ? ` ${p.score}` : '', all && !p.stays ? ' · éliminé' : '');
 		if (p.uid) li.append(' ', make('span', 'dim', String(p.uid).slice(0, 8)));
 		return li;
 	}));
@@ -197,12 +210,12 @@ function ranking(list, all) {
 const humans = (e) => (e.ranking || []).filter((p) => p.human);
 const TELL = {
 	server: () => ['Serveur démarré'],
-	join: (e) => [name(e.nick), ` arrive (${e.web ? 'navigateur' : 'appli'}, ${String(e.uid || 'sans ID').slice(0, 8)})`],
-	left: (e) => [name(e.nick), ` part (${String(e.uid || 'sans ID').slice(0, 8)})`],
+	join: (e) => [face(e.char), name(e.nick), ` arrive (${e.web ? 'navigateur' : 'appli'}, ${String(e.uid || 'sans ID').slice(0, 8)})`],
+	left: (e) => [face(e.char), name(e.nick), ` part (${String(e.uid || 'sans ID').slice(0, 8)})`],
 	refused: (e) => [`Entrée refusée : ${e.text}`],
-	match: (e) => [`Match lancé : ${plural(humans(e).length, 'joueur', 'joueurs')}, ${plural((e.ranking || []).length - humans(e).length, 'bot', 'bots')}`],
+	match: (e) => [...humans(e).map(faceOf), `Match lancé : ${plural(humans(e).length, 'joueur', 'joueurs')}, ${plural((e.ranking || []).length - humans(e).length, 'bot', 'bots')}`],
 	result: (e) => [folded(`${e.game || 'Jeu'} · manche ${(e.round || 0) + 1}`, ranking(e.ranking, true))],
-	podium: (e) => [folded(['Match terminé, victoire de ', name((e.ranking || [{}])[0].name)], ranking(e.ranking, false))],
+	podium: (e) => [folded(['Match terminé, victoire de ', faceOf((e.ranking || [{}])[0]), name((e.ranking || [{}])[0].name)], ranking(e.ranking, false))],
 	abandoned: () => ['Match abandonné, tout le monde est parti'],
 	error: (e) => [e.text],
 };
@@ -277,7 +290,7 @@ function scoreRow(e, place) {
 		link.onclick = () => { $('scores-game').value = e.g; loadScores(); };
 		more.prepend(link);
 	}
-	return make('li', place ? 'placed' : '', place ? make('span', 'p', `n° ${place}`) : null, make('span', 'what', make('b', '', scoreText(e.g, e.s)), ' · ', name(e.nick)), more, out);
+	return make('li', place ? 'placed' : '', place ? make('span', 'p', `n° ${place}`) : null, make('span', 'what', make('b', '', scoreText(e.g, e.s)), ' · ', face(e.char), name(e.nick)), more, out);
 }
 async function removeScore(e, place) {
 	const what = `${scoreText(e.g, e.s)} à ${GAMES[e.g].name}`;

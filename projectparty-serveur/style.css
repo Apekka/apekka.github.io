@@ -36,6 +36,10 @@ button.quiet { border: 0; background: none; color: var(--dim); font-size: .875re
 .players .more { grid-column: 2; }
 .players .id { grid-column: 3; grid-row: 1 / span 2; }
 bdi { justify-self: start; font-weight: 600; overflow-wrap: anywhere; }
+/* The characters: one picture, 10 faces per row (tools/panel/make_icons.py). */
+.face { display: inline-block; width: 28px; height: 28px; margin-right: 6px; vertical-align: middle; border-radius: 8px; background: var(--line) url(chars.webp) 0 0 / 1000% auto; }
+.players .who { min-width: 0; }
+.event ol .face { width: 24px; height: 24px; margin: 1px 6px 1px 0; }
 button.id { font: .8125rem/1 ui-monospace, Consolas, monospace; padding: 8px 10px; min-height: 36px; color: var(--dim); }
 #filters { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
 #filters button { min-height: 40px; padding: 6px 12px; font-size: .875rem; }
