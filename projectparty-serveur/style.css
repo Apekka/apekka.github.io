@@ -47,7 +47,24 @@ button.id { font: .8125rem/1 ui-monospace, Consolas, monospace; padding: 8px 10p
 .event li.out { color: var(--dim); }
 .event li span { color: var(--dim); }
 summary { cursor: pointer; min-height: 28px; }
-#raw { margin-top: 28px; }
+select { font: inherit; color: inherit; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-height: 44px; width: 100%; }
+select:focus-visible { outline: 3px solid var(--main); outline-offset: 2px; }
+#scores-text { margin: 8px 0; }
+#scores { list-style: none; margin: 0; padding: 0; }
+#scores li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+#scores .p { font-weight: 700; color: var(--dim); font-size: .875rem; }
+#scores .what { overflow-wrap: anywhere; }
+#scores .what b { font-variant-numeric: tabular-nums; }
+#scores .more { grid-column: 1; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+#scores .danger { grid-column: 2; grid-row: 1 / span 2; font-size: .875rem; padding: 8px 12px; }
+#scores .placed { grid-template-columns: 2.6rem minmax(0, 1fr) auto; }
+#scores .placed .more { grid-column: 2; }
+#scores .placed .danger { grid-column: 3; }
+#scores .link { border: 0; background: none; padding: 0; min-height: 28px; color: var(--main); text-align: left; }
+#raw, #ranked { margin-top: 28px; }
+#ranked summary { font-weight: 700; min-height: 36px; }
+#ranked .row { gap: 8px; }
+#ranked select { min-width: 0; }
 #log { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; max-height: 60vh; overflow: auto; font: .75rem/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; overflow-wrap: anywhere; }
 dialog { border: 1px solid var(--line); border-radius: 16px; background: var(--card); color: var(--text); max-width: min(420px, calc(100vw - 32px)); padding: 20px; }
 dialog h2 { margin: 0 0 8px; font-size: 1.125rem; }

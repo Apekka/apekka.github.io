@@ -1,6 +1,7 @@
 // Dashboard of the Project Party server. This page holds no data and no secret: it shows what the database lets the signed-in
 // account read, and the rules (tools/ranking/make_rules.py, `panel`) only let Antoine's. Player names come from strangers:
 // everything goes through textContent, never innerHTML.
+import { GAMES, UNITS } from './games.js';
 const DB = 'https://project-party-app-default-rtdb.europe-west1.firebasedatabase.app';
 const SDK = 'https://www.gstatic.com/firebasejs/12.14.0/';
 const LOCAL = ['localhost', '127.0.0.1'].includes(location.hostname);   // tests only (tools/panel/test.js)
@@ -53,8 +54,8 @@ function open(id) {
 function close() {
 	session++;
 	getToken = null;
-	live = null; events = []; seen.beat = 0;
-	for (const id of ['rooms', 'events', 'log', 'numbers']) $(id).replaceChildren();
+	live = null; events = []; seen.beat = 0; $('ranked').open = false;
+	for (const id of ['rooms', 'events', 'log', 'numbers', 'scores', 'scores-text']) $(id).replaceChildren();
 	$('board').hidden = $('logout').hidden = $('code-box').hidden = true;
 	$('gate').hidden = $('login').hidden = false;
 	$('gate-text').textContent = 'Réservé à l\'administrateur du serveur.';
@@ -71,7 +72,10 @@ function refused() {
 let live = null, events = [];
 const seen = { beat: 0, at: 0, texts: {} };
 async function call(where, method = 'GET', body) {
-	const r = await fetch(`${db}/admin${where}.json?auth=${encodeURIComponent(await getToken())}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(12000) });
+	return ask_db(`/admin${where}`, '', method, body);
+}
+async function ask_db(where, more = '', method = 'GET', body) {
+	const r = await fetch(`${db}${where}.json?auth=${encodeURIComponent(await getToken())}${more}`, { method, body: body && JSON.stringify(body), signal: AbortSignal.timeout(12000) });
 	if (r.status === 401 || r.status === 403) throw Object.assign(Error('refused'), { refused: true });
 	if (!r.ok) throw Error('HTTP ' + r.status);
 	return r.json();
@@ -228,6 +232,70 @@ function showLog(lines) {
 	if (end) p.scrollTop = p.scrollHeight;
 }
 $('raw').ontoggle = () => { seen.lists = 0; };
+
+// --- Ranked scores ----------------------------------------------------------------------------------------------------
+// /scores/<game>/<player> = the best score of each player, public. Only the rules let this account take one out.
+const LAST = 50, TOP = 100;
+const names = Object.keys(GAMES).sort((a, b) => GAMES[a].name.localeCompare(GAMES[b].name, 'fr'));
+$('scores-game').append(new Option('Derniers scores, tous les jeux', ''), ...names.map((g) => new Option(GAMES[g].name, g)));
+function scoreText(g, s) {   // as RankedRules.text() in the game
+	const { fmt } = GAMES[g], n = String(s).replace(/\B(?=(\d{3})+$)/g, ' '), two = (v) => String(v).padStart(2, '0');
+	if (fmt === 'time') return s >= 6000 ? `${Math.floor(s / 6000)}:${two(Math.floor(s / 100) % 60)}.${two(s % 100)}` : `${Math.floor(s / 100)}.${two(s % 100)} s`;
+	return fmt === 'm' ? `${n} m` : UNITS[fmt][s > 1 ? 1 : 0].replace('{n}', n);
+}
+async function readScores(g, order, side, n) {
+	const d = await ask_db(`/scores/${g}`, `&orderBy=${encodeURIComponent(`"${order}"`)}&${side}=${n}`);
+	return Object.entries(d || {}).map(([id, e]) => ({ ...e, g, id }));
+}
+let reading = 0;
+async function loadScores(said = '') {
+	const mine = ++reading, g = $('scores-game').value;
+	$('scores-text').textContent = said || 'Chargement…';
+	let list;
+	try {
+		if (g) {
+			const { low } = GAMES[g];
+			list = (await readScores(g, 's', low ? 'limitToFirst' : 'limitToLast', TOP)).sort((a, b) => (low ? a.s - b.s : b.s - a.s) || a.at - b.at).slice(0, TOP);
+		} else {
+			list = (await Promise.all(names.map((x) => readScores(x, 'at', 'limitToLast', LAST)))).flat().sort((a, b) => b.at - a.at).slice(0, LAST);
+		}
+	} catch {
+		if (mine === reading) $('scores-text').textContent = 'Impossible de lire les scores, réessaie.';
+		return;
+	}
+	if (mine !== reading) return;
+	$('scores-text').textContent = said || (list.length ? (g ? '' : 'Le meilleur score de chaque joueur dans chaque jeu, du plus récent au plus ancien.') : 'Aucun score pour le moment.');
+	$('scores').replaceChildren(...list.map((e, i) => scoreRow(e, g ? i + 1 : 0)));
+}
+function scoreRow(e, place) {
+	const out = make('button', 'danger', 'Retirer'), id = idButton(e.id);
+	out.setAttribute('aria-label', `Retirer le score de ${e.nick}`);
+	out.onclick = () => removeScore(e, place);
+	const more = make('span', 'more dim', `${when(e.at)} · niv. ${e.level}`, id);
+	if (!place) {   // the game: a tap opens its ranking
+		const link = make('button', 'link', GAMES[e.g].name);
+		link.onclick = () => { $('scores-game').value = e.g; loadScores(); };
+		more.prepend(link);
+	}
+	return make('li', place ? 'placed' : '', place ? make('span', 'p', `n° ${place}`) : null, make('span', 'what', make('b', '', scoreText(e.g, e.s)), ' · ', name(e.nick)), more, out);
+}
+async function removeScore(e, place) {
+	const what = `${scoreText(e.g, e.s)} à ${GAMES[e.g].name}`;
+	$('ask-title').textContent = 'Retirer ce score ?';
+	$('ask-text').replaceChildren(name(e.nick), ` : ${what}${place ? `, n° ${place}` : ''}. Il disparaît du classement pour tout le monde, et tu ne pourras pas le remettre depuis cette page.`);
+	$('ask-yes').textContent = 'Retirer';
+	if (!await ask()) return;
+	const { s, nick, char, level, at } = e;
+	try {
+		// Both or nothing. Refused if the player has sent another score since this list was read.
+		await ask_db('/', '', 'PATCH', { [`scores/${e.g}/${e.id}`]: null, [`removed/${e.g}/${e.id}`]: { s, nick, char, level, at, on: { '.sv': 'timestamp' } } });
+		loadScores(`Score retiré : ${what}.`);
+	} catch (x) {
+		loadScores(x.refused ? 'Rien n\'a été retiré : ce score a changé ou n\'existe plus. La liste est à jour.' : 'Pas de réponse : vérifie dans la liste si le score est encore là.');
+	}
+}
+$('ranked').ontoggle = () => { if ($('ranked').open) loadScores(); };
+$('scores-game').onchange = $('scores-again').onclick = () => loadScores();
 
 // --- Orders -----------------------------------------------------------------------------------------------------------
 const ASK = {
