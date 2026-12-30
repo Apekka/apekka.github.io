@@ -84,6 +84,11 @@ const PP = window.PP = {
 	musicDuck(d) { this._duck = d; this._apply(); },
 	_apply() { this._music.volume = Math.min(1, this._vol * this._fade * this._duck); this._music.muted = this._vol <= 0.0001; },
 
+	// Name printed on a key, asked by its place ("Q" = the key right of Tab). Chrome and Edge know the whole layout;
+	// elsewhere: a French browser means AZERTY, corrected by the letters the player types.
+	_keys: /^fr(-FR|-BE)?$/i.test(navigator.language) ? { KeyQ: 'A', KeyW: 'Z', KeyA: 'Q', KeyZ: 'W' } : {},
+	keyName(letter) { return this._keys['Key' + letter] || letter; },
+
 	ask(title, value, max, done) {
 		const box = $('ask'), t = $('ask-text');
 		$('ask-title').textContent = title;
@@ -98,6 +103,12 @@ const PP = window.PP = {
 		setTimeout(() => { if (!box.hidden) t.focus(); }, 150);   // the game takes the focus back when the tap ends
 	},
 };
+navigator.keyboard?.getLayoutMap?.().then((m) => {
+	for (const [code, k] of m) if (/^Key[A-Z]$/.test(code) && /^[a-z]$/i.test(k)) PP._keys[code] = k.toUpperCase();
+}).catch(() => {});
+addEventListener('keydown', (e) => {
+	if (/^Key[A-Z]$/.test(e.code) && /^[a-z]$/i.test(e.key) && !e.ctrlKey && !e.altKey && !e.metaKey) PP._keys[e.code] = e.key.toUpperCase();
+}, true);
 // Keep the page's own fields away from the game's keyboard handling.
 for (const ev of ['keyup', 'keypress']) $('ask-text').addEventListener(ev, (e) => e.stopPropagation());
 
@@ -113,7 +124,7 @@ document.addEventListener('gesturestart', (e) => e.preventDefault());
 document.addEventListener('contextmenu', (e) => { if (e.target.id === 'canvas') e.preventDefault(); });
 
 (async function () {
-	const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":57479068,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
+	const config = {"args":[],"canvasResizePolicy":2,"emscriptenPoolSize":8,"ensureCrossOriginIsolationHeaders":true,"executable":"index","experimentalVK":false,"fileSizes":{"index.pck":57651848,"index.wasm":39514754},"focusCanvas":true,"gdextensionLibs":[],"godotPoolSize":4};
 	const fail = (e) => {
 		console.error(e);
 		$('bar').hidden = $('play').hidden = true;
